@@ -9,9 +9,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-data class LicenseResult(val success: Boolean, val message: String)
+data class LicenseResult(val success: Boolean, val message: String, val isOwner: Boolean = false)
 data class UpdateInfo(
     val latestVersionCode: Int,
     val latestVersionName: String,
@@ -32,6 +33,31 @@ object LicenseManager {
 
     private fun getDeviceId(context: Context): String {
         return Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
+    }
+
+    private fun sha256(input: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    suspend fun verifyOwnerKey(rawKey: String, pin: String): Boolean = withContext(Dispatchers.IO) {
+        val key = rawKey.trim().uppercase()
+        if (!key.startsWith("MIA-OWNER-")) return@withContext false
+        return@withContext try {
+            val req = Request.Builder().url("$DB_URL/owner_access.json").get().build()
+            val body = client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext false
+                resp.body?.string().orEmpty()
+            }
+            if (body.isBlank() || body == "null") return@withContext false
+            val obj = JSONObject(body)
+            val active = obj.optBoolean("active", false)
+            val savedKey = obj.optString("key", "").uppercase()
+            val savedPinHash = obj.optString("pinHash", "")
+            active && key == savedKey && savedPinHash.isNotBlank() && sha256(pin) == savedPinHash
+        } catch (_: Exception) {
+            false
+        }
     }
 
     suspend fun activateKey(context: Context, rawKey: String): LicenseResult = withContext(Dispatchers.IO) {
@@ -69,7 +95,6 @@ object LicenseManager {
             var activatedAt = obj.optLong("activatedAt", 0L)
             var expiresAt = obj.optLong("expiresAt", 0L)
 
-            // Strict 1 key = 1 device lock
             if (savedDeviceId.isNotBlank() && savedDeviceId != deviceId) {
                 return@withContext LicenseResult(false, "This key is already used by another user")
             }
