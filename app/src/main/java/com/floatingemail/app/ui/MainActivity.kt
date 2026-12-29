@@ -16,6 +16,9 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import android.view.Menu
+import android.view.MenuItem
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -288,5 +291,24 @@ class MainActivity : AppCompatActivity() {
     private fun openLink(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             .onFailure { Toast.makeText(this, "No app found to open link", Toast.LENGTH_SHORT).show() }
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        val label = if (AppPrefs.darkMode) "Light Mode" else "Dark Mode"
+        menu.add(0, 9001, 0, label).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == 9001) {
+            val nextDark = !AppPrefs.darkMode
+            AppPrefs.darkMode = nextDark
+            AppCompatDelegate.setDefaultNightMode(
+                if (nextDark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+            )
+            recreate()
+            return true
+        }
+        return super.onOptionsItemSelected(item)
     }
 }

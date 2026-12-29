@@ -60,4 +60,8 @@ object AppPrefs {
     var customMailApiKey: String
         get() = prefs.getString("custom_mail_api_key", "") ?: ""
         set(v) = prefs.edit().putString("custom_mail_api_key", v.trim()).apply()
+
+    var darkMode: Boolean
+        get() = prefs.getBoolean("dark_mode", true)
+        set(v) = prefs.edit().putBoolean("dark_mode", v).apply()
 }
