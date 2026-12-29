@@ -26,4 +26,5 @@
     <color name="danger_red">#E5686B</color>
     <color name="overlay_dark">#E81E1E24</color>
     <color name="toast_dark">#F2262438</color>
+    <color name="purple_500">#5B3DF5</color>
 </resources>
