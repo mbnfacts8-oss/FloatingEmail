@@ -30,8 +30,14 @@ class OwnerAdminActivity : AppCompatActivity() {
         val etVerName = findViewById<EditText>(R.id.et_ver_name)
         val etApkUrl = findViewById<EditText>(R.id.et_apk_url)
         val btnPushUpdate = findViewById<Button>(R.id.btn_push_update)
+        val etMailUrl = findViewById<EditText>(R.id.et_mail_api_url)
+        val etMailKey = findViewById<EditText>(R.id.et_mail_api_key)
+        val btnSaveMail = findViewById<Button>(R.id.btn_save_mail_config)
         val tvUsers = findViewById<TextView>(R.id.tv_users_list)
         val btnRefresh = findViewById<Button>(R.id.btn_refresh_users)
+
+        etMailUrl.setText(AppPrefs.customMailBaseUrl)
+        etMailKey.setText(AppPrefs.customMailApiKey)
 
         fun refreshUsers() {
             lifecycleScope.launch {
@@ -99,12 +105,6 @@ class OwnerAdminActivity : AppCompatActivity() {
             }
         }
 
-        
-        val etMailUrl = findViewById<EditText>(R.id.et_mail_api_url)
-        val etMailKey = findViewById<EditText>(R.id.et_mail_api_key)
-        val btnSaveMail = findViewById<Button>(R.id.btn_save_mail_config)
-        etMailUrl.setText(AppPrefs.customMailBaseUrl)
-        etMailKey.setText(AppPrefs.customMailApiKey)
         btnSaveMail.setOnClickListener {
             val url = etMailUrl.text.toString().trim()
             val key = etMailKey.text.toString().trim()
