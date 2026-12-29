@@ -42,7 +42,7 @@ object LicenseManager {
 
     suspend fun verifyOwnerKey(rawKey: String, pin: String): Boolean = withContext(Dispatchers.IO) {
         val key = rawKey.trim().uppercase()
-        if (!key.equals("MIA-OWNER", ignoreCase = true) || rawKey.trim().uppercase().startsWith("MIA-OWNER-")) return@withContext false
+        if (key != "MIA-OWNER" && !key.startsWith("MIA-OWNER-")) return@withContext false
         return@withContext try {
             val req = Request.Builder().url("$DB_URL/owner_access.json").get().build()
             val body = client.newCall(req).execute().use { resp ->
