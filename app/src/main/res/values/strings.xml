@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Floating Email</string>
+    <string name="app_badge_text">AIW</string>
+    <string name="accessibility_service_label">Floating Email Auto-Fill</string>
+    <string name="accessibility_service_desc">Auto-fills generated temporary email addresses and OTP codes into the focused input field.</string>
+    <string name="support_telegram_url">https://t.me/</string>
+    <string name="support_youtube_url">https://www.youtube.com/</string>
+    <string name="support_facebook_url">https://www.facebook.com/</string>
+    <string name="developer_credit">Floating Email • Mail.tm Powered</string>
+</resources>
