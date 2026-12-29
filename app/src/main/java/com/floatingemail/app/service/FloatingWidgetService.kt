@@ -1,0 +1,183 @@
+package com.floatingemail.app.service
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.media.RingtoneManager
+import android.os.Build
+import android.os.IBinder
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import com.floatingemail.app.R
+import com.floatingemail.app.data.AppPrefs
+import com.floatingemail.app.data.MailTmRepository
+import com.floatingemail.app.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+class FloatingWidgetService : Service() {
+    private lateinit var windowManager: WindowManager
+    private lateinit var params: WindowManager.LayoutParams
+    private var floatingView: View? = null
+    private var tvStatus: TextView? = null
+    private var currentAlignment: String = AppPrefs.ALIGN_LEFT
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var pollingJob: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        startAsForeground()
+        currentAlignment = AppPrefs.barAlignment
+        attachWidget(currentAlignment)
+        MailTmRepository.setFloatingRunning(true)
+        observeMailState()
+        startPollingLoop()
+        if (MailTmRepository.state.value.account == null) generateEmail(false, false)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        intent?.getStringExtra(EXTRA_ALIGNMENT)?.let { req ->
+            if (req != currentAlignment) { currentAlignment = req; detachWidget(); attachWidget(currentAlignment) }
+        }
+        return START_STICKY
+    }
+
+    private fun startAsForeground() {
+        val cid = "floating_email_service"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(cid, "Floating Email Service", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val pending = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val n: Notification = NotificationCompat.Builder(this, cid)
+            .setContentTitle("Floating Email Running").setContentText("Your floating service is ready")
+            .setSmallIcon(R.drawable.ic_stat_mail).setContentIntent(pending).setOngoing(true).build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(NOTIFICATION_ID, n)
+    }
+
+    private fun attachWidget(alignment: String) {
+        val view = LayoutInflater.from(this).inflate(if (alignment == AppPrefs.ALIGN_CENTER) R.layout.layout_floating_horizontal else R.layout.layout_floating_vertical, null)
+        val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+        params = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, overlayType, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
+            gravity = when (alignment) {
+                AppPrefs.ALIGN_CENTER -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                AppPrefs.ALIGN_RIGHT -> Gravity.CENTER_VERTICAL or Gravity.END
+                else -> Gravity.CENTER_VERTICAL or Gravity.START
+            }
+            x = 0; y = if (alignment == AppPrefs.ALIGN_CENTER) 120 else 0
+        }
+        tvStatus = view.findViewById(R.id.tv_otp_status)
+        updateStatusUi(MailTmRepository.state.value.statusText, MailTmRepository.state.value.latestOtp != null, MailTmRepository.state.value.isError)
+        view.findViewById<View>(R.id.btn_tem).setOnClickListener {
+            val email = MailTmRepository.state.value.account?.address
+            if (email.isNullOrBlank()) generateEmail(false, true) else fillOrCopy(email, "Email")
+        }
+        view.findViewById<View>(R.id.btn_chg).setOnClickListener { generateEmail(true, true) }
+        view.findViewById<View>(R.id.btn_ref).setOnClickListener { manualRefreshInbox() }
+        view.findViewById<View>(R.id.btn_nu).setOnClickListener { Toast.makeText(this, "SMS Number API not configured yet", Toast.LENGTH_SHORT).show() }
+        view.findViewById<View>(R.id.btn_close).setOnClickListener { stopSelf() }
+        enableDrag(view.findViewById(R.id.btn_drag_handle))
+        floatingView = view
+        try { windowManager.addView(view, params) } catch (_: Exception) { Toast.makeText(this, "Overlay permission required", Toast.LENGTH_SHORT).show(); stopSelf() }
+    }
+
+    private fun detachWidget() { floatingView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }; floatingView = null; tvStatus = null }
+
+    private fun observeMailState() { scope.launch { MailTmRepository.state.collect { updateStatusUi(it.statusText, it.latestOtp != null, it.isError) } } }
+
+    private fun updateStatusUi(text: String, hasOtp: Boolean, isError: Boolean) {
+        tvStatus?.apply { this.text = text; setTextColor(Color.parseColor(when { hasOtp -> "#22C55E"; isError -> "#EF4444"; else -> "#FDE68A" })) }
+    }
+
+    private fun startPollingLoop() {
+        pollingJob?.cancel()
+        pollingJob = scope.launch {
+            while (isActive) {
+                if (MailTmRepository.state.value.account != null) runCatching {
+                    val res = MailTmRepository.refreshInbox()
+                    if ((res.newOtpFound != null || res.newMessageArrived) && AppPrefs.soundEnabled) playSound()
+                    if (res.newOtpFound != null) fillOrCopy(res.newOtpFound, "OTP")
+                }
+                delay(MailTmRepository.POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun generateEmail(deleteOld: Boolean, autoFillAfter: Boolean) {
+        updateStatusUi("Generating...", false, false)
+        scope.launch {
+            try { val c = MailTmRepository.generateNewIdentity(deleteOld); if (autoFillAfter) fillOrCopy(c.address, "Temp Mail") }
+            catch (_: Exception) { updateStatusUi("Failed! Try Again", false, true) }
+        }
+    }
+
+    private fun manualRefreshInbox() {
+        if (MailTmRepository.state.value.account == null) { generateEmail(false, false); return }
+        updateStatusUi("Checking OTP...", false, false)
+        scope.launch {
+            try {
+                val res = MailTmRepository.refreshInbox()
+                val otp = MailTmRepository.state.value.latestOtp
+                if (!otp.isNullOrBlank()) { if (res.newOtpFound != null && AppPrefs.soundEnabled) playSound(); fillOrCopy(otp, "OTP") }
+                else if (res.newMessageArrived && AppPrefs.soundEnabled) playSound()
+            } catch (_: Exception) { updateStatusUi("Failed! Try Again", false, true) }
+        }
+    }
+
+    private fun fillOrCopy(value: String, label: String) {
+        val filled = OtpAccessibilityService.instance?.autoFillFocusedField(value) ?: false
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, value))
+        Toast.makeText(this, if (filled) "$label auto-filled: $value" else "$label copied: $value", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun playSound() { runCatching { RingtoneManager.getRingtone(applicationContext, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))?.play() } }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun enableDrag(handle: View) {
+        var ix = 0; var iy = 0; var tx = 0f; var ty = 0f
+        handle.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { ix = params.x; iy = params.y; tx = e.rawX; ty = e.rawY; true }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (e.rawX - tx).toInt(); val dy = (e.rawY - ty).toInt()
+                    if (abs(dx) > 2 || abs(dy) > 2) {
+                        params.x = ix + if (currentAlignment == AppPrefs.ALIGN_RIGHT) -dx else dx; params.y = iy + dy
+                        floatingView?.let { try { windowManager.updateViewLayout(it, params) } catch (_: Exception) {} }
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    override fun onDestroy() { pollingJob?.cancel(); scope.cancel(); detachWidget(); MailTmRepository.setFloatingRunning(false); super.onDestroy() }
+    companion object { const val NOTIFICATION_ID = 1001; const val EXTRA_ALIGNMENT = "extra_alignment" }
+}
