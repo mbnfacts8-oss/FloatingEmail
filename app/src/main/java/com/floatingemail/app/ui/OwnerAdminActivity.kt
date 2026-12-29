@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.floatingemail.app.R
+import com.floatingemail.app.data.AppPrefs
 import com.floatingemail.app.data.LicenseManager
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -95,6 +96,29 @@ class OwnerAdminActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 val ok = LicenseManager.pushUpdateInfo(verCode, verName, apkUrl, "New MIA update available", false)
                 Toast.makeText(this@OwnerAdminActivity, if (ok) "Update pushed!" else "Failed", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        
+        val etMailUrl = findViewById<EditText>(R.id.et_mail_api_url)
+        val etMailKey = findViewById<EditText>(R.id.et_mail_api_key)
+        val btnSaveMail = findViewById<Button>(R.id.btn_save_mail_config)
+        etMailUrl.setText(AppPrefs.customMailBaseUrl)
+        etMailKey.setText(AppPrefs.customMailApiKey)
+        btnSaveMail.setOnClickListener {
+            val url = etMailUrl.text.toString().trim()
+            val key = etMailKey.text.toString().trim()
+            if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                Toast.makeText(this, "Enter valid http(s) API URL", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            lifecycleScope.launch {
+                val ok = LicenseManager.saveMailConfig(url, key)
+                Toast.makeText(
+                    this@OwnerAdminActivity,
+                    if (ok) "Mail API saved to Firebase!" else "Failed to save Mail API",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
 

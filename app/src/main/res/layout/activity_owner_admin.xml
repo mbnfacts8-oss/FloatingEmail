@@ -62,7 +62,29 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Reset Device" />
-        </LinearLayout>
+        
+        <EditText
+            android:id="@+id/et_mail_api_url"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:hint="Temp Mail API Base URL (e.g. https://api.mail.tm)"
+            android:inputType="textUri" />
+
+        <EditText
+            android:id="@+id/et_mail_api_key"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Temp Mail API Key (optional)"
+            android:inputType="textPassword" />
+
+        <Button
+            android:id="@+id/btn_save_mail_config"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Save Mail API Config" />
+
+    </LinearLayout>
 
         <EditText
             android:id="@+id/et_ver_code"

@@ -52,4 +52,12 @@ object AppPrefs {
     }
 
     fun clearLicense() = prefs.edit().remove("license_key").remove("license_expiry").apply()
+
+    var customMailBaseUrl: String
+        get() = prefs.getString("custom_mail_base_url", "https://api.mail.tm") ?: "https://api.mail.tm"
+        set(v) = prefs.edit().putString("custom_mail_base_url", v.trim().trimEnd('/')).apply()
+
+    var customMailApiKey: String
+        get() = prefs.getString("custom_mail_api_key", "") ?: ""
+        set(v) = prefs.edit().putString("custom_mail_api_key", v.trim()).apply()
 }

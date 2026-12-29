@@ -356,4 +356,50 @@ object LicenseManager {
             false
         }
     }
+
+    data class MailConfig(val baseUrl: String, val apiKey: String)
+
+    suspend fun saveMailConfig(baseUrl: String, apiKey: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val cleanUrl = baseUrl.trim().trimEnd('/')
+            val cleanKey = apiKey.trim()
+            val payload = JSONObject().apply {
+                put("baseUrl", cleanUrl)
+                put("apiKey", cleanKey)
+                put("updatedAt", System.currentTimeMillis())
+            }
+            val req = Request.Builder()
+                .url("$DB_URL/mail_config.json")
+                .put(payload.toString().toRequestBody(jsonType))
+                .build()
+            val ok = client.newCall(req).execute().use { it.isSuccessful }
+            if (ok) {
+                AppPrefs.customMailBaseUrl = cleanUrl
+                AppPrefs.customMailApiKey = cleanKey
+            }
+            ok
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun fetchMailConfig(): MailConfig? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("$DB_URL/mail_config.json").get().build()
+            val body = client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                resp.body?.string().orEmpty()
+            }
+            if (body.isBlank() || body == "null") return@withContext null
+            val obj = JSONObject(body)
+            val url = obj.optString("baseUrl", "").trim().trimEnd('/')
+            val key = obj.optString("apiKey", "").trim()
+            if (url.isBlank()) return@withContext null
+            AppPrefs.customMailBaseUrl = url
+            AppPrefs.customMailApiKey = key
+            MailConfig(url, key)
+        } catch (_: Exception) {
+            null
+        }
+    }
 }
