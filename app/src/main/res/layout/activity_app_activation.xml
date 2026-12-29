@@ -57,7 +57,7 @@
                 android:layout_marginTop="20dp"
                 android:background="@drawable/bg_input_box"
                 android:gravity="center"
-                android:hint="DEMO-7D-1234"
+                android:hint="MIA-30D-XXXXXX"
                 android:inputType="textCapCharacters"
                 android:paddingHorizontal="14dp"
                 android:textColor="@color/text_primary"

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "167771853471",
+    "project_id": "miafloatin",
+    "storage_bucket": "miafloatin.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:167771853471:android:9ce37f4d4cd2ba27aec8aa",
+        "android_client_info": {
+          "package_name": "com.floatingemail.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB_T4SGPemfgomOAEhKxlh7YDj3lB-KK_c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

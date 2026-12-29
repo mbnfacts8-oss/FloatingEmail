@@ -384,7 +384,7 @@
                 android:padding="8dp"
                 android:text="YouTube"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+                android:textSize="12sp"  android:visibility="gone" />
 
             <TextView
                 android:id="@+id/btn_facebook"
@@ -393,7 +393,7 @@
                 android:padding="8dp"
                 android:text="Facebook"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+                android:textSize="12sp"  android:visibility="gone" />
         </LinearLayout>
 
         <TextView
@@ -402,6 +402,7 @@
             android:layout_marginTop="4dp"
             android:gravity="center"
             android:text="@string/developer_credit"
+            android:textStyle="bold"
             android:textColor="@color/text_muted"
             android:textSize="11sp" />
     </LinearLayout>
