@@ -36,7 +36,9 @@ object LicenseManager {
 
     suspend fun activateKey(context: Context, rawKey: String): LicenseResult = withContext(Dispatchers.IO) {
         val key = rawKey.trim().uppercase()
-        if (key.isBlank()) return@withContext LicenseResult(false, "Please enter a license key")
+        if (key.isBlank() || key.startsWith("DEMO-")) {
+            return@withContext LicenseResult(false, "Invalid license key")
+        }
 
         try {
             val req = Request.Builder().url("$DB_URL/licenses/$key.json").get().build()
@@ -46,23 +48,35 @@ object LicenseManager {
             }
 
             if (body.isBlank() || body == "null") {
-                return@withContext LicenseResult(false, "Invalid license key")
+                return@withContext LicenseResult(false, "Key not issued by owner")
             }
 
             val obj = JSONObject(body)
-            if (!obj.optBoolean("active", false)) {
-                return@withContext LicenseResult(false, "This license key has been disabled")
+            val active = obj.optBoolean("active", false)
+            val ownerApproved = obj.optBoolean("ownerApproved", true)
+            if (!active || !ownerApproved) {
+                return@withContext LicenseResult(false, "Key is not active yet")
             }
 
             val deviceId = getDeviceId(context)
             val savedDeviceId = obj.optString("deviceId", "")
-            val days = obj.optLong("days", 1L).coerceAtLeast(1L)
+            val days = obj.optLong("days", 0L)
+            if (days <= 0L) {
+                return@withContext LicenseResult(false, "Invalid key validity")
+            }
+
             val now = System.currentTimeMillis()
             var activatedAt = obj.optLong("activatedAt", 0L)
             var expiresAt = obj.optLong("expiresAt", 0L)
 
+            // Strict 1 key = 1 device lock
             if (savedDeviceId.isNotBlank() && savedDeviceId != deviceId) {
-                return@withContext LicenseResult(false, "Key already used on another device")
+                return@withContext LicenseResult(false, "This key is already used by another user")
+            }
+
+            if (expiresAt > 0L && now >= expiresAt) {
+                AppPrefs.clearLicense()
+                return@withContext LicenseResult(false, "License expired")
             }
 
             if (activatedAt == 0L || expiresAt == 0L) {
@@ -77,11 +91,11 @@ object LicenseManager {
                     .url("$DB_URL/licenses/$key.json")
                     .patch(patch.toString().toRequestBody(jsonType))
                     .build()
-                client.newCall(patchReq).execute().use { }
-            }
-
-            if (now >= expiresAt) {
-                return@withContext LicenseResult(false, "This license key has expired")
+                client.newCall(patchReq).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        return@withContext LicenseResult(false, "Failed to bind key")
+                    }
+                }
             }
 
             AppPrefs.licenseKey = key
@@ -101,7 +115,7 @@ object LicenseManager {
         return@withContext try {
             val req = Request.Builder().url("$DB_URL/licenses/$key.json").get().build()
             val body = client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext true
+                if (!resp.isSuccessful) return@withContext false
                 resp.body?.string().orEmpty()
             }
             if (body.isBlank() || body == "null") {
@@ -110,11 +124,12 @@ object LicenseManager {
             }
             val obj = JSONObject(body)
             val active = obj.optBoolean("active", false)
+            val ownerApproved = obj.optBoolean("ownerApproved", true)
             val savedDeviceId = obj.optString("deviceId", "")
             val expiresAt = obj.optLong("expiresAt", 0L)
             val now = System.currentTimeMillis()
 
-            if (!active || (savedDeviceId.isNotBlank() && savedDeviceId != getDeviceId(context)) || (expiresAt > 0L && now >= expiresAt)) {
+            if (!active || !ownerApproved || savedDeviceId != getDeviceId(context) || expiresAt <= 0L || now >= expiresAt) {
                 AppPrefs.clearLicense()
                 false
             } else {
@@ -122,7 +137,7 @@ object LicenseManager {
                 true
             }
         } catch (_: Exception) {
-            true
+            false
         }
     }
 
