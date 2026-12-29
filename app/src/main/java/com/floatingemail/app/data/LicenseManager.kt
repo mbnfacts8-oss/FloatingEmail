@@ -244,4 +244,116 @@ object LicenseManager {
             null
         }
     }
+
+    data class LicenseRecord(
+        val key: String,
+        val days: Long,
+        val active: Boolean,
+        val ownerApproved: Boolean,
+        val deviceId: String,
+        val expiresAt: Long
+    )
+
+    suspend fun getAllLicenses(): List<LicenseRecord> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("$DB_URL/licenses.json").get().build()
+            val body = client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext emptyList()
+                resp.body?.string().orEmpty()
+            }
+            if (body.isBlank() || body == "null") return@withContext emptyList()
+            val root = JSONObject(body)
+            val list = mutableListOf<LicenseRecord>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val obj = root.optJSONObject(k) ?: continue
+                list.add(
+                    LicenseRecord(
+                        key = k,
+                        days = obj.optLong("days", 0L),
+                        active = obj.optBoolean("active", false),
+                        ownerApproved = obj.optBoolean("ownerApproved", true),
+                        deviceId = obj.optString("deviceId", ""),
+                        expiresAt = obj.optLong("expiresAt", 0L)
+                    )
+                )
+            }
+            list.sortedBy { it.key }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun createLicenseKey(key: String, days: Long): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val cleanKey = key.trim().uppercase()
+            val now = System.currentTimeMillis()
+            val payload = JSONObject().apply {
+                put("days", days)
+                put("ownerApproved", true)
+                put("active", true)
+                put("createdAt", now)
+                put("activatedAt", 0L)
+                put("expiresAt", 0L)
+                put("deviceId", "")
+            }
+            val req = Request.Builder()
+                .url("$DB_URL/licenses/$cleanKey.json")
+                .put(payload.toString().toRequestBody(jsonType))
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun setLicenseActive(key: String, active: Boolean): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply { put("active", active) }
+            val req = Request.Builder()
+                .url("$DB_URL/licenses/$key.json")
+                .patch(payload.toString().toRequestBody(jsonType))
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun resetLicenseDevice(key: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("deviceId", "")
+                put("activatedAt", 0L)
+                put("expiresAt", 0L)
+            }
+            val req = Request.Builder()
+                .url("$DB_URL/licenses/$key.json")
+                .patch(payload.toString().toRequestBody(jsonType))
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun pushUpdateInfo(versionCode: Int, versionName: String, apkUrl: String, message: String, forceUpdate: Boolean): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("latestVersionCode", versionCode)
+                put("latestVersionName", versionName)
+                put("apkUrl", apkUrl)
+                put("message", message)
+                put("forceUpdate", forceUpdate)
+            }
+            val req = Request.Builder()
+                .url("$DB_URL/app_update.json")
+                .put(payload.toString().toRequestBody(jsonType))
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
 }

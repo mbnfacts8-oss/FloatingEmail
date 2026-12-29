@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="MIA Owner Admin Panel"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/et_gen_days"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:hint="Days (e.g. 7, 15, 30)"
+            android:inputType="number" />
+
+        <Button
+            android:id="@+id/btn_generate_key"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Generate New Key" />
+
+        <TextView
+            android:id="@+id/tv_generated_key"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/et_target_key"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:hint="Target Key to Block / Reset" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_block_key"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Block / Logout" />
+
+            <Button
+                android:id="@+id/btn_reset_device"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Reset Device" />
+        </LinearLayout>
+
+        <EditText
+            android:id="@+id/et_ver_code"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:hint="Version Code (e.g. 2)"
+            android:inputType="number" />
+
+        <EditText
+            android:id="@+id/et_ver_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Version Name (e.g. 1.1)" />
+
+        <EditText
+            android:id="@+id/et_apk_url"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Direct APK Download URL" />
+
+        <Button
+            android:id="@+id/btn_push_update"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Push App Update" />
+
+        <Button
+            android:id="@+id/btn_refresh_users"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Refresh Users &amp; Expiry" />
+
+        <TextView
+            android:id="@+id/tv_users_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textSize="12sp" />
+    </LinearLayout>
+</ScrollView>
