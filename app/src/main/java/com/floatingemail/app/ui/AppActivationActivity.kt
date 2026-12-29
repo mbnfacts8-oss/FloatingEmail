@@ -25,7 +25,7 @@ class AppActivationActivity : AppCompatActivity() {
             btnActivate.isEnabled = false; btnActivate.text = "VERIFYING..."
             val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
             lifecycleScope.launch {
-                val res = LicenseManager.verifyAndActivate(etKey.text.toString().trim(), deviceId)
+                lifecycleScope.launch { val res = LicenseManager.verifyAndActivateSuspend(this@AppActivationActivity, etKey.text.toString().trim(), deviceId)
                 btnActivate.isEnabled = true; btnActivate.text = "ACTIVATE APP"
                 if (res.success) { ToastHelper.showBranded(this@AppActivationActivity, res.message); goToDashboard() }
                 else Toast.makeText(this@AppActivationActivity, res.message, Toast.LENGTH_LONG).show()

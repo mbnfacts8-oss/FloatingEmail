@@ -60,6 +60,64 @@ object LicenseManager {
         }
     }
 
+
+    suspend fun verifyAndActivateSuspend(context: Context, rawKey: String, deviceId: String): LicenseResult {
+        val key = rawKey.trim().uppercase()
+        if (key.isBlank() || key.startsWith("DEMO-")) {
+            return LicenseResult(false, "Invalid license key")
+        }
+        return withContext(Dispatchers.IO) {
+            try {
+                val req = Request.Builder().url("$DB_URL/licenses/$key.json").get().build()
+                val body = client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@withContext LicenseResult(false, "Server error (HTTP ${resp.code})")
+                    resp.body?.string().orEmpty()
+                }
+                if (body.isBlank() || body == "null") {
+                    return@withContext LicenseResult(false, "Key not issued by owner")
+                }
+                val obj = JSONObject(body)
+                if (!obj.optBoolean("active", false) || !obj.optBoolean("ownerApproved", true)) {
+                    return@withContext LicenseResult(false, "Key is not active yet")
+                }
+                val days = obj.optLong("days", 0L)
+                if (days <= 0L) return@withContext LicenseResult(false, "Invalid key validity")
+                val savedDeviceId = obj.optString("deviceId", "")
+                val now = System.currentTimeMillis()
+                var activatedAt = obj.optLong("activatedAt", 0L)
+                var expiresAt = obj.optLong("expiresAt", 0L)
+                if (savedDeviceId.isNotBlank() && savedDeviceId != deviceId) {
+                    return@withContext LicenseResult(false, "This key is already used by another user")
+                }
+                if (expiresAt > 0L && now >= expiresAt) {
+                    AppPrefs.clearLicense()
+                    return@withContext LicenseResult(false, "License expired")
+                }
+                if (activatedAt == 0L || expiresAt == 0L) {
+                    activatedAt = now
+                    expiresAt = now + (days * 86_400_000L)
+                    val patch = JSONObject().apply {
+                        put("deviceId", deviceId)
+                        put("activatedAt", activatedAt)
+                        put("expiresAt", expiresAt)
+                    }
+                    val patchReq = Request.Builder()
+                        .url("$DB_URL/licenses/$key.json")
+                        .patch(patch.toString().toRequestBody(jsonType))
+                        .build()
+                    client.newCall(patchReq).execute().use { resp ->
+                        if (!resp.isSuccessful) return@withContext LicenseResult(false, "Failed to bind key")
+                    }
+                }
+                AppPrefs.licenseKey = key
+                AppPrefs.licenseExpiryMillis = expiresAt
+                LicenseResult(true, "Activated for $days day(s)")
+            } catch (e: Exception) {
+                LicenseResult(false, "Network error: ${e.localizedMessage ?: "check internet"}")
+            }
+        }
+    }
+
     suspend fun activateKey(context: Context, rawKey: String): LicenseResult = withContext(Dispatchers.IO) {
         val key = rawKey.trim().uppercase()
         if (key.isBlank() || key.startsWith("DEMO-")) {
