@@ -2,10 +2,8 @@ package com.floatingemail.app.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -15,12 +13,12 @@ import java.util.concurrent.TimeUnit
 
 class MailTmApi {
     companion object {
-        const val BASE_URL = "https://api.mail.tm"
-        private val PROVIDER_URLS = listOf(
-            "https://api.mail.tm",
-            "https://api.mail.gw"
+        const val BASE_URL = "https://grabmail.io/api/v1"
+        private val FALLBACK_PUBLIC_DOMAINS = listOf(
+            "grabmail.io",
+            "mixozia.com",
+            "linqmail.com"
         )
-        private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private const val CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
         private val random = SecureRandom()
 
@@ -39,141 +37,102 @@ class MailTmApi {
     private fun randomString(len: Int) =
         buildString(len) { repeat(len) { append(CHARS[random.nextInt(CHARS.length)]) } }
 
-    private suspend fun executeJson(
-        baseUrl: String,
-        endpoint: String,
-        method: String,
-        body: JSONObject? = null,
-        token: String? = null
-    ): Pair<Int, String> = withContext(Dispatchers.IO) {
-        val b = Request.Builder()
-            .url(baseUrl.trimEnd('/') + endpoint)
-            .header("Accept", "application/ld+json, application/json")
-            .header("Content-Type", "application/json")
-        if (!token.isNullOrBlank()) b.header("Authorization", "Bearer $token")
-        val reqBody = body?.toString()?.toRequestBody(JSON_MEDIA)
-        when (method.uppercase()) {
-            "POST" -> b.post(reqBody ?: "{}".toRequestBody(JSON_MEDIA))
-            "DELETE" -> b.delete()
-            else -> b.get()
-        }
-        client.newCall(b.build()).execute().use { Pair(it.code, it.body?.string().orEmpty()) }
+    private suspend fun executeGet(url: String): Pair<Int, String> = withContext(Dispatchers.IO) {
+        val req = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        client.newCall(req).execute().use { Pair(it.code, it.body?.string().orEmpty()) }
     }
 
-    private fun extractMembers(raw: String): JSONArray {
-        val t = raw.trim()
-        if (t.isEmpty()) return JSONArray()
-        if (t.startsWith("[")) return JSONArray(t)
-        val obj = JSONObject(t)
-        return obj.optJSONArray("hydra:member") ?: obj.optJSONArray("member") ?: JSONArray()
+    private suspend fun executeDelete(url: String): Pair<Int, String> = withContext(Dispatchers.IO) {
+        val req = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .delete()
+            .build()
+        client.newCall(req).execute().use { Pair(it.code, it.body?.string().orEmpty()) }
     }
 
-    private suspend fun fetchDomainFrom(baseUrl: String): String {
-        val (code, raw) = executeJson(baseUrl, "/domains", "GET")
-        if (code !in 200..299) throw IOException("HTTP $code")
-        val members = extractMembers(raw)
-        if (members.length() == 0) throw IOException("0 domains")
-        for (i in 0 until members.length()) {
-            val obj = members.getJSONObject(i)
-            val domain = obj.optString("domain", "")
-            if (domain.isNotBlank() && obj.optBoolean("isActive", true)) return domain
+    private suspend fun fetchPublicDomains(): List<String> {
+        return try {
+            val (code, raw) = executeGet("$BASE_URL/domains")
+            if (code !in 200..299) return FALLBACK_PUBLIC_DOMAINS
+            val pub = JSONObject(raw).optJSONArray("public") ?: return FALLBACK_PUBLIC_DOMAINS
+            val list = mutableListOf<String>()
+            for (i in 0 until pub.length()) {
+                val d = pub.optString(i, "").trim()
+                if (d.isNotBlank()) list.add(d)
+            }
+            if (list.isEmpty()) FALLBACK_PUBLIC_DOMAINS else list
+        } catch (_: Exception) {
+            FALLBACK_PUBLIC_DOMAINS
         }
-        val fallback = members.getJSONObject(0).optString("domain", "")
-        if (fallback.isBlank()) throw IOException("Invalid domain entry")
-        return fallback
     }
 
     suspend fun getFirstDomain(): String {
-        val errors = mutableListOf<String>()
-        for (baseUrl in PROVIDER_URLS) {
-            try {
-                return fetchDomainFrom(baseUrl)
-            } catch (e: Exception) {
-                errors.add("$baseUrl (${e.message ?: "error"})")
-            }
-        }
-        throw IOException("No Mail.tm domains available: ${errors.joinToString("; ")}")
+        return fetchPublicDomains().first()
     }
 
     suspend fun createAccount(): TempAccount {
-        val errors = mutableListOf<String>()
-        for (baseUrl in PROVIDER_URLS) {
-            try {
-                val domain = fetchDomainFrom(baseUrl)
-                val address = "ar${randomString(8)}@$domain"
-                val password = "${randomString(10)}A1!"
-                val payload = JSONObject().apply {
-                    put("address", address)
-                    put("password", password)
-                }
-
-                val (cCode, cRaw) = executeJson(baseUrl, "/accounts", "POST", payload)
-                if (cCode !in 200..299) throw IOException("Account creation failed (HTTP $cCode)")
-                var accountId = runCatching { JSONObject(cRaw).optString("id", "") }.getOrDefault("")
-
-                val (tCode, tRaw) = executeJson(baseUrl, "/token", "POST", payload)
-                if (tCode !in 200..299) throw IOException("Token login failed (HTTP $tCode)")
-                val tJson = JSONObject(tRaw)
-                val token = tJson.optString("token", "")
-                if (token.isBlank()) throw IOException("Empty token")
-                if (accountId.isBlank()) accountId = tJson.optString("id", "")
-
-                return TempAccount(address, password, token, accountId)
-            } catch (e: Exception) {
-                errors.add("$baseUrl: ${e.message ?: "error"}")
-            }
-        }
-        throw IOException("No Mail.tm domains available — ${errors.joinToString(" | ")}")
+        val domains = fetchPublicDomains()
+        val domain = domains[random.nextInt(domains.size)]
+        val address = "ar${randomString(8)}@$domain"
+        // GrabMail needs no registration or token; store address in token so existing repository calls work cleanly
+        return TempAccount(
+            address = address,
+            password = "",
+            token = address,
+            accountId = address
+        )
     }
 
     suspend fun getMessages(token: String, baseUrl: String = BASE_URL): List<MailSummary> {
-        val (code, raw) = executeJson(baseUrl, "/messages", "GET", token = token)
-        if (code == 401) throw IOException("UNAUTHORIZED")
+        val encodedAddress = URLEncoder.encode(token, "UTF-8")
+        val (code, raw) = executeGet("$BASE_URL/mailbox?address=$encodedAddress")
+        if (code == 429) throw IOException("Rate limit hit (retry shortly)")
         if (code !in 200..299) throw IOException("Inbox check failed (HTTP $code)")
-        val members = extractMembers(raw)
-        return List(members.length()) { i ->
-            val item = members.getJSONObject(i)
-            val from = item.optJSONObject("from")
+        val obj = JSONObject(raw)
+        val messages = obj.optJSONArray("messages") ?: JSONArray()
+        return List(messages.length()) { i ->
+            val item = messages.getJSONObject(i)
+            val from = item.optString("from", "unknown")
             MailSummary(
-                item.optString("id", ""),
-                from?.optString("name", "").orEmpty(),
-                from?.optString("address", "unknown").orEmpty(),
-                item.optString("subject", "(No Subject)"),
-                item.optString("intro", ""),
-                item.optString("createdAt", "")
+                id = item.optString("id", ""),
+                fromName = from,
+                fromAddress = from,
+                subject = item.optString("subject", "(No Subject)"),
+                intro = item.optString("subject", ""),
+                createdAt = item.optString("date", "")
             )
         }
     }
 
     suspend fun getMessageContent(token: String, messageId: String, baseUrl: String = BASE_URL): MailDetail {
-        val (code, raw) = executeJson(baseUrl, "/messages/$messageId", "GET", token = token)
-        if (code == 401) throw IOException("UNAUTHORIZED")
+        val encodedAddress = URLEncoder.encode(token, "UTF-8")
+        val (code, raw) = executeGet("$BASE_URL/message/$messageId?mailbox=$encodedAddress")
+        if (code == 429) throw IOException("Rate limit hit (retry shortly)")
         if (code !in 200..299) throw IOException("Message load failed (HTTP $code)")
         val item = JSONObject(raw)
-        val from = item.optJSONObject("from")
+        val from = item.optString("from", "unknown")
         val subject = item.optString("subject", "(No Subject)")
         val textBody = item.optString("text", "")
-        val htmlAny = item.opt("html")
-        val htmlBody = when (htmlAny) {
-            is JSONArray -> buildString { for (i in 0 until htmlAny.length()) append(htmlAny.optString(i, "")) }
-            is String -> htmlAny
-            else -> ""
-        }
+        val htmlBody = if (item.isNull("html")) "" else item.optString("html", "")
         return MailDetail(
-            item.optString("id", messageId),
-            from?.optString("name", "").orEmpty(),
-            from?.optString("address", "unknown").orEmpty(),
-            subject,
-            item.optString("createdAt", ""),
-            textBody,
-            htmlBody,
-            OtpExtractor.extract(subject, textBody, htmlBody)
+            id = item.optString("id", messageId),
+            fromName = from,
+            fromAddress = from,
+            subject = subject,
+            createdAt = item.optString("date", ""),
+            textBody = textBody,
+            htmlBody = htmlBody,
+            extractedOtp = OtpExtractor.extract(subject, textBody, htmlBody)
         )
     }
 
     suspend fun deleteAccount(token: String, accountId: String, baseUrl: String = BASE_URL): Boolean {
-        if (token.isBlank() || accountId.isBlank()) return false
-        val (code, _) = executeJson(baseUrl, "/accounts/$accountId", "DELETE", token = token)
-        return code in 200..299 || code == 204
+        // GrabMail auto-deletes messages after 30 days; nothing to delete for the mailbox itself
+        return true
     }
 }
