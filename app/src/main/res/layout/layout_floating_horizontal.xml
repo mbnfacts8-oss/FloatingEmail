@@ -19,53 +19,53 @@
 
     <TextView
         android:id="@+id/btn_tem"
-        android:layout_width="wrap_content"
+        android:layout_width="40dp"
         android:layout_height="32dp"
         android:layout_marginStart="4dp"
-        android:background="@drawable/bg_pill_green_solid"
+        android:background="@drawable/bg_chip"
         android:gravity="center"
-        android:paddingHorizontal="10dp"
+        android:paddingHorizontal="0dp"
         android:text="TEM"
-        android:textColor="@android:color/white"
+        android:textColor="#7EE2B8"
         android:textSize="11sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/btn_chg"
-        android:layout_width="wrap_content"
+        android:layout_width="40dp"
         android:layout_height="32dp"
         android:layout_marginStart="4dp"
-        android:background="@drawable/bg_pill_amber_outline"
+        android:background="@drawable/bg_chip"
         android:gravity="center"
-        android:paddingHorizontal="10dp"
+        android:paddingHorizontal="0dp"
         android:text="CHG"
-        android:textColor="@color/amber_text"
+        android:textColor="#F8D27A"
         android:textSize="11sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/btn_ref"
-        android:layout_width="wrap_content"
+        android:layout_width="40dp"
         android:layout_height="32dp"
         android:layout_marginStart="4dp"
-        android:background="@drawable/bg_pill_purple_solid"
+        android:background="@drawable/bg_chip"
         android:gravity="center"
-        android:paddingHorizontal="10dp"
+        android:paddingHorizontal="0dp"
         android:text="REF"
-        android:textColor="@android:color/white"
+        android:textColor="#B4AAFF"
         android:textSize="11sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/btn_nu"
-        android:layout_width="wrap_content"
+        android:layout_width="40dp"
         android:layout_height="32dp"
         android:layout_marginStart="4dp"
-        android:background="@drawable/bg_pill_green_soft"
+        android:background="@drawable/bg_chip"
         android:gravity="center"
-        android:paddingHorizontal="8dp"
+        android:paddingHorizontal="0dp"
         android:text="NU"
-        android:textColor="@color/green_text"
+        android:textColor="#F5ADD0"
         android:textSize="11sp"
         android:textStyle="bold" />
 

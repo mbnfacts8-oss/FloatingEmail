@@ -5,5 +5,7 @@
         <item name="colorPrimaryVariant">@color/purple_end</item>
         <item name="colorSecondary">@color/green_primary</item>
         <item name="android:windowBackground">@color/bg_light</item>
+        <item name="android:statusBarColor">@color/bg_light</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>
