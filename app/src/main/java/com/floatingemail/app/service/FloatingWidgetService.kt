@@ -102,11 +102,9 @@ class FloatingWidgetService : Service() {
         view.findViewById<View>(R.id.btn_chg).setOnClickListener { generateEmail(true, true) }
         view.findViewById<View>(R.id.btn_ref).setOnClickListener { manualRefreshInbox() }
         view.findViewById<View>(R.id.btn_nu).setOnClickListener { Toast.makeText(this, "SMS Number API not configured yet", Toast.LENGTH_SHORT).show() }
-        view.findViewById<View>(R.id.btn_close).setOnClickListener { stopSelf() }
+        view.findViewById<View>(R.id.btn_close).setOnClickListener { showBubble() }
         enableDrag(view.findViewById(R.id.btn_drag_handle))
-        params.flags = params.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         barY?.let { params.y = if (alignment == AppPrefs.ALIGN_CENTER) it else it - resources.displayMetrics.heightPixels / 2 + dp(28) }
-        view.setOnTouchListener { v, e -> if (e.action == MotionEvent.ACTION_OUTSIDE) { v.post { if (floatingView === v) showBubble() }; true } else false }
         showBarEmail(view, MailTmRepository.state.value.account?.address)
         floatingView = view
         try { windowManager.addView(view, params) } catch (_: Exception) { Toast.makeText(this, "Overlay permission required", Toast.LENGTH_SHORT).show(); stopSelf() }
@@ -183,7 +181,7 @@ class FloatingWidgetService : Service() {
     private fun observeMailState() { scope.launch { MailTmRepository.state.collect { showBarEmail(floatingView, it.account?.address); updateStatusUi(it.statusText, it.latestOtp != null, it.isError) } } }
 
     private fun updateStatusUi(text: String, hasOtp: Boolean, isError: Boolean) {
-        tvStatus?.apply { this.text = text; setTextColor(Color.parseColor(when { hasOtp -> "#22C55E"; isError -> "#EF4444"; else -> "#FDE68A" })) }
+        tvStatus?.apply { val none = !hasOtp && !isError && (text.contains("Not Found") || text.startsWith("OTP")); this.text = if (none) "\uD83D\uDD12 OTP: ----" else text; setTextColor(Color.parseColor(if (isError) "#FF6B6B" else "#22E58A")) }
     }
 
     private fun startPollingLoop() {
@@ -243,7 +241,7 @@ class FloatingWidgetService : Service() {
                     }
                     true
                 }
-                MotionEvent.ACTION_UP -> { if (abs(e.rawX - tx) < 12 && abs(e.rawY - ty) < 12) handle.post { showBubble() }; true }
+                MotionEvent.ACTION_UP -> { if (abs(e.rawX - tx) < 12 && abs(e.rawY - ty) < 12) true }
                 else -> false
             }
         }
