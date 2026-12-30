@@ -104,6 +104,10 @@ class FloatingWidgetService : Service() {
         view.findViewById<View>(R.id.btn_nu).setOnClickListener { Toast.makeText(this, "SMS Number API not configured yet", Toast.LENGTH_SHORT).show() }
         view.findViewById<View>(R.id.btn_close).setOnClickListener { stopSelf() }
         enableDrag(view.findViewById(R.id.btn_drag_handle))
+        params.flags = params.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        barY?.let { params.y = if (alignment == AppPrefs.ALIGN_CENTER) it else it - resources.displayMetrics.heightPixels / 2 + dp(28) }
+        view.setOnTouchListener { v, e -> if (e.action == MotionEvent.ACTION_OUTSIDE) { v.post { if (floatingView === v) showBubble() }; true } else false }
+        showBarEmail(view, MailTmRepository.state.value.account?.address)
         floatingView = view
         try { windowManager.addView(view, params) } catch (_: Exception) { Toast.makeText(this, "Overlay permission required", Toast.LENGTH_SHORT).show(); stopSelf() }
     }
@@ -111,6 +115,14 @@ class FloatingWidgetService : Service() {
     private fun detachWidget() { hideTarget(); floatingView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }; floatingView = null; tvStatus = null }
 
     private var closeTarget: View? = null
+    private var barY: Int? = null
+
+    private fun showBarEmail(root: View?, email: String?) {
+        root?.findViewById<android.widget.TextView>(R.id.tv_bar_email)?.apply {
+            if (text.toString() != (email ?: "")) text = email ?: ""
+            isSelected = true
+        }
+    }
 
     private fun hideTarget() { closeTarget?.let { runCatching { windowManager.removeView(it) } }; closeTarget = null }
 
@@ -126,13 +138,14 @@ class FloatingWidgetService : Service() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun showBubble() {
+        val loc = IntArray(2)
+        floatingView?.getLocationOnScreen(loc)
         detachWidget()
         val screen = resources.displayMetrics
         val bubble = android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.ic_stat_mail); background = circle("#6C5CE7")
-            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setImageResource(R.mipmap.ic_mia_launcher)
         }
-        val lp = overlay(dp(56), dp(8), screen.heightPixels / 3)
+        val lp = overlay(dp(56), dp(8), if (loc[1] > 0) loc[1] - dp(30) else screen.heightPixels / 3)
         var sx = 0; var sy = 0; var tx = 0f; var ty = 0f; var moved = false
         fun onTarget(e: MotionEvent) = e.rawY > screen.heightPixels * 0.82f && abs(e.rawX - screen.widthPixels / 2f) < screen.widthPixels * 0.2f
         bubble.setOnTouchListener { _, e ->
@@ -147,12 +160,17 @@ class FloatingWidgetService : Service() {
                             val x = android.widget.TextView(this).apply { text = "✕"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(Color.WHITE); background = circle("#CC1F1D2E") }
                             runCatching { windowManager.addView(x, overlay(dp(64), screen.widthPixels / 2 - dp(32), (screen.heightPixels * 0.85f).toInt())); closeTarget = x }
                         }
+                        closeTarget?.let {
+                            val over = onTarget(e)
+                            it.background = circle(if (over) "#EF4444" else "#CC1F1D2E")
+                            it.scaleX = if (over) 1.25f else 1f; it.scaleY = it.scaleX
+                        }
                     }
                 }
                 MotionEvent.ACTION_UP -> {
                     hideTarget()
                     if (moved && onTarget(e)) stopSelf()
-                    else if (!moved) bubble.post { detachWidget(); attachWidget(currentAlignment) }
+                    else if (!moved) bubble.post { barY = lp.y; detachWidget(); attachWidget(currentAlignment) }
                 }
                 MotionEvent.ACTION_CANCEL -> hideTarget()
             }
@@ -162,7 +180,7 @@ class FloatingWidgetService : Service() {
         runCatching { windowManager.addView(bubble, lp) }.onFailure { stopSelf() }
     }
 
-    private fun observeMailState() { scope.launch { MailTmRepository.state.collect { updateStatusUi(it.statusText, it.latestOtp != null, it.isError) } } }
+    private fun observeMailState() { scope.launch { MailTmRepository.state.collect { showBarEmail(floatingView, it.account?.address); updateStatusUi(it.statusText, it.latestOtp != null, it.isError) } } }
 
     private fun updateStatusUi(text: String, hasOtp: Boolean, isError: Boolean) {
         tvStatus?.apply { this.text = text; setTextColor(Color.parseColor(when { hasOtp -> "#22C55E"; isError -> "#EF4444"; else -> "#FDE68A" })) }
