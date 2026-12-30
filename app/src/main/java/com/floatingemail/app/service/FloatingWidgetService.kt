@@ -108,7 +108,59 @@ class FloatingWidgetService : Service() {
         try { windowManager.addView(view, params) } catch (_: Exception) { Toast.makeText(this, "Overlay permission required", Toast.LENGTH_SHORT).show(); stopSelf() }
     }
 
-    private fun detachWidget() { floatingView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }; floatingView = null; tvStatus = null }
+    private fun detachWidget() { hideTarget(); floatingView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }; floatingView = null; tvStatus = null }
+
+    private var closeTarget: View? = null
+
+    private fun hideTarget() { closeTarget?.let { runCatching { windowManager.removeView(it) } }; closeTarget = null }
+
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+
+    private fun circle(color: String) = android.graphics.drawable.GradientDrawable().apply {
+        shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Color.parseColor(color))
+    }
+
+    private fun overlay(size: Int, px: Int, py: Int) = WindowManager.LayoutParams(size, size, params.type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
+        gravity = Gravity.TOP or Gravity.START; x = px; y = py
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun showBubble() {
+        detachWidget()
+        val screen = resources.displayMetrics
+        val bubble = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_stat_mail); background = circle("#6C5CE7")
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        val lp = overlay(dp(56), dp(8), screen.heightPixels / 3)
+        var sx = 0; var sy = 0; var tx = 0f; var ty = 0f; var moved = false
+        fun onTarget(e: MotionEvent) = e.rawY > screen.heightPixels * 0.82f && abs(e.rawX - screen.widthPixels / 2f) < screen.widthPixels * 0.2f
+        bubble.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { sx = lp.x; sy = lp.y; tx = e.rawX; ty = e.rawY; moved = false }
+                MotionEvent.ACTION_MOVE -> {
+                    if (abs(e.rawX - tx) > dp(6) || abs(e.rawY - ty) > dp(6)) moved = true
+                    if (moved) {
+                        lp.x = sx + (e.rawX - tx).toInt(); lp.y = sy + (e.rawY - ty).toInt()
+                        runCatching { windowManager.updateViewLayout(bubble, lp) }
+                        if (closeTarget == null) {
+                            val x = android.widget.TextView(this).apply { text = "✕"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(Color.WHITE); background = circle("#CC1F1D2E") }
+                            runCatching { windowManager.addView(x, overlay(dp(64), screen.widthPixels / 2 - dp(32), (screen.heightPixels * 0.85f).toInt())); closeTarget = x }
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    hideTarget()
+                    if (moved && onTarget(e)) stopSelf()
+                    else if (!moved) bubble.post { detachWidget(); attachWidget(currentAlignment) }
+                }
+                MotionEvent.ACTION_CANCEL -> hideTarget()
+            }
+            true
+        }
+        floatingView = bubble
+        runCatching { windowManager.addView(bubble, lp) }.onFailure { stopSelf() }
+    }
 
     private fun observeMailState() { scope.launch { MailTmRepository.state.collect { updateStatusUi(it.statusText, it.latestOtp != null, it.isError) } } }
 
@@ -173,6 +225,7 @@ class FloatingWidgetService : Service() {
                     }
                     true
                 }
+                MotionEvent.ACTION_UP -> { if (abs(e.rawX - tx) < 12 && abs(e.rawY - ty) < 12) handle.post { showBubble() }; true }
                 else -> false
             }
         }
