@@ -241,7 +241,7 @@ class FloatingWidgetService : Service() {
                     }
                     true
                 }
-                MotionEvent.ACTION_UP -> { if (abs(e.rawX - tx) < 12 && abs(e.rawY - ty) < 12) true }
+                MotionEvent.ACTION_UP -> { if (abs(e.rawX - tx) < 12 && abs(e.rawY - ty) < 12) handle.performClick(); true }
                 else -> false
             }
         }
